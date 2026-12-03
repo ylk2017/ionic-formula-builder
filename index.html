@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ionic Bonding Ratio Simulation</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .ion-piece {
+            transition: transform 0.2s, filter 0.2s;
+            cursor: pointer;
+        }
+        .ion-piece:hover {
+            transform: scale(1.05);
+            filter: brightness(1.1);
+        }
+        .drop-zone {
+            min-height: 350px;
+            background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen font-sans text-slate-800 flex flex-col">
+
+    <div class="max-w-6xl mx-auto p-6 flex-grow w-full flex flex-col">
+        <header class="text-center mb-6">
+            <h1 class="text-3xl font-bold text-indigo-700 mb-2">Ionic Formula Builder</h1>
+            <p class="text-slate-600">Match the "nails" (electrons to lose) with the "holes" (electrons to gain) to find the correct ratio.</p>
+        </header>
+
+        <!-- Status Bar -->
+        <div class="bg-white rounded-xl shadow-md p-4 mb-6 flex justify-between items-center border-l-4 border-indigo-500">
+            <div>
+                <h2 id="stage-title" class="text-xl font-bold text-indigo-700">Stage 1</h2>
+                <p id="stage-instruction" class="text-slate-600 text-sm">Add ions to the center to balance the charges.</p>
+            </div>
+            <div id="formula-display" class="text-2xl font-bold text-slate-800 hidden">
+                Formula: <span id="chemical-formula" class="text-indigo-600"></span>
+            </div>
+            <button id="next-btn" class="hidden bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-6 rounded-lg transition">
+                Next Stage
+            </button>
+        </div>
+
+        <!-- Main Workspace -->
+        <div class="flex flex-col md:flex-row gap-6 flex-grow">
+            
+            <!-- Left Panel: Cations -->
+            <div class="w-full md:w-1/4 bg-blue-50 rounded-xl shadow-md p-4 border border-blue-200 flex flex-col items-center">
+                <h3 class="font-bold text-blue-800 mb-4">Cations (+)</h3>
+                <p class="text-xs text-blue-600 mb-4 text-center">Click to add to workspace</p>
+                <div id="cation-source" class="flex-grow flex flex-col items-center justify-start gap-4">
+                    <!-- Injected via JS -->
+                </div>
+            </div>
+
+            <!-- Center Panel: Assembly Area -->
+            <div class="w-full md:w-2/4 bg-white rounded-xl shadow-inner p-4 border-2 border-slate-200 flex flex-col relative drop-zone">
+                <div class="flex justify-between mb-2">
+                    <h3 class="font-bold text-slate-700">Assembly Workspace</h3>
+                    <button onclick="clearWorkspace()" class="text-sm text-red-500 hover:text-red-700 font-semibold">Clear All</button>
+                </div>
+                
+                <div class="flex-grow flex justify-center items-center">
+                    <!-- The puzzle interlocking area -->
+                    <div class="flex items-start">
+                        <!-- Cation Stack -->
+                        <div id="workspace-cations" class="flex flex-col items-end gap-1"></div>
+                        <!-- Anion Stack -->
+                        <div id="workspace-anions" class="flex flex-col items-start gap-1 -ml-[20px]"></div>
+                    </div>
+                </div>
+
+                <div id="success-msg" class="absolute inset-0 bg-green-100 bg-opacity-90 hidden flex-col justify-center items-center rounded-xl z-10">
+                    <div class="text-5xl mb-2">🎉</div>
+                    <h2 class="text-2xl font-bold text-green-700 mb-2">Perfect Match!</h2>
+                    <p class="text-green-600 font-semibold mb-4">The compound is neutral.</p>
+                </div>
+            </div>
+
+            <!-- Right Panel: Anions -->
+            <div class="w-full md:w-1/4 bg-red-50 rounded-xl shadow-md p-4 border border-red-200 flex flex-col items-center">
+                <h3 class="font-bold text-red-800 mb-4">Anions (-)</h3>
+                <p class="text-xs text-red-600 mb-4 text-center">Click to add to workspace</p>
+                <div id="anion-source" class="flex-grow flex flex-col items-center justify-start gap-4">
+                    <!-- Injected via JS -->
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // Configuration for the 6 stages
+        const stages = [
+            {
+                title: "Stage 1: Sodium Chloride",
+                cation: { symbol: "Na", charge: 1, color: "#60a5fa" },
+                anion: { symbol: "Cl", charge: 1, color: "#f87171" }
+            },
+            {
+                title: "Stage 2: Calcium Oxide",
+                cation: { symbol: "Ca", charge: 2, color: "#60a5fa" },
+                anion: { symbol: "O", charge: 2, color: "#f87171" }
+            },
+            {
+                title: "Stage 3: Magnesium Fluoride",
+                cation: { symbol: "Mg", charge: 2, color: "#60a5fa" },
+                anion: { symbol: "F", charge: 1, color: "#f87171" }
+            },
+            {
+                title: "Stage 4: Potassium Oxide",
+                cation: { symbol: "K", charge: 1, color: "#60a5fa" },
+                anion: { symbol: "O", charge: 2, color: "#f87171" }
+            },
+            {
+                title: "Stage 5: Aluminium Oxide",
+                cation: { symbol: "Al", charge: 3, color: "#60a5fa" },
+                anion: { symbol: "O", charge: 2, color: "#f87171" }
+            },
+            {
+                title: "Stage 6: Calcium Nitride",
+                cation: { symbol: "Ca", charge: 2, color: "#60a5fa" },
+                anion: { symbol: "N", charge: 3, color: "#f87171" }
+            }
+        ];
+
+        let currentStageIndex = 0;
+        let workspaceCations = 0;
+        let workspaceAnions = 0;
+
+        // SVG Generation Functions
+        const UNIT_HEIGHT = 60;
+        const WIDTH = 80;
+        const TAB_SIZE = 20;
+
+        function generateCationSVG(symbol, charge, color) {
+            const height = charge * UNIT_HEIGHT;
+            let path = `M 0 0 L ${WIDTH} 0 `;
+            
+            for (let i = 0; i < charge; i++) {
+                const yOffset = i * UNIT_HEIGHT;
+                path += `L ${WIDTH} ${yOffset + 15} `;
+                path += `L ${WIDTH + TAB_SIZE} ${yOffset + 30} `;
+                path += `L ${WIDTH} ${yOffset + 45} `;
+            }
+            
+            path += `L ${WIDTH} ${height} L 0 ${height} Z`;
+
+            const chargeText = charge > 1 ? charge + '+' : '+';
+
+            return `
+                <svg width="${WIDTH + TAB_SIZE}" height="${height}" viewBox="0 0 ${WIDTH + TAB_SIZE} ${height}" class="ion-piece drop-shadow-md">
+                    <path d="${path}" fill="${color}" stroke="#1e3a8a" stroke-width="2"/>
+                    <text x="${WIDTH/2}" y="${height/2 + 6}" font-size="22" font-weight="bold" fill="white" text-anchor="middle">
+                        ${symbol}<tspan baseline-shift="super" font-size="14">${chargeText}</tspan>
+                    </text>
+                </svg>
+            `;
+        }
+
+        function generateAnionSVG(symbol, charge, color) {
+            const height = charge * UNIT_HEIGHT;
+            let path = `M ${TAB_SIZE} 0 L ${WIDTH + TAB_SIZE} 0 L ${WIDTH + TAB_SIZE} ${height} L ${TAB_SIZE} ${height} `;
+            
+            for (let i = charge - 1; i >= 0; i--) {
+                const yOffset = i * UNIT_HEIGHT;
+                path += `L ${TAB_SIZE} ${yOffset + 45} `;
+                path += `L ${TAB_SIZE * 2} ${yOffset + 30} `;
+                path += `L ${TAB_SIZE} ${yOffset + 15} `;
+            }
+            
+            path += `Z`;
+
+            const chargeText = charge > 1 ? charge + '-' : '-';
+
+            return `
+                <svg width="${WIDTH + TAB_SIZE}" height="${height}" viewBox="0 0 ${WIDTH + TAB_SIZE} ${height}" class="ion-piece drop-shadow-md">
+                    <path d="${path}" fill="${color}" stroke="#7f1d1d" stroke-width="2"/>
+                    <text x="${(WIDTH + TAB_SIZE)/2 + 10}" y="${height/2 + 6}" font-size="22" font-weight="bold" fill="white" text-anchor="middle">
+                        ${symbol}<tspan baseline-shift="super" font-size="14">${chargeText}</tspan>
+                    </text>
+                </svg>
+            `;
+        }
+
+        function loadStage(index) {
+            if (index >= stages.length) {
+                document.getElementById('stage-title').innerText = "Simulation Complete!";
+                document.getElementById('stage-instruction').innerText = "You have successfully completed all stages.";
+                document.querySelector('.drop-zone').innerHTML = '<div class="flex h-full items-center justify-center text-2xl font-bold text-indigo-600">Great Job!</div>';
+                document.getElementById('cation-source').innerHTML = '';
+                document.getElementById('anion-source').innerHTML = '';
+                document.getElementById('formula-display').classList.add('hidden');
+                document.getElementById('next-btn').classList.add('hidden');
+                return;
+            }
+
+            const stage = stages[index];
+            document.getElementById('stage-title').innerText = stage.title;
+            document.getElementById('formula-display').classList.add('hidden');
+            document.getElementById('next-btn').classList.add('hidden');
+            document.getElementById('success-msg').classList.add('hidden');
+            
+            // Setup Sources
+            const catSource = document.getElementById('cation-source');
+            catSource.innerHTML = generateCationSVG(stage.cation.symbol, stage.cation.charge, stage.cation.color);
+            catSource.firstElementChild.onclick = () => addIon('cation');
+
+            const anSource = document.getElementById('anion-source');
+            anSource.innerHTML = generateAnionSVG(stage.anion.symbol, stage.anion.charge, stage.anion.color);
+            anSource.firstElementChild.onclick = () => addIon('anion');
+
+            clearWorkspace();
+        }
+
+        function addIon(type) {
+            const stage = stages[currentStageIndex];
+            
+            if (type === 'cation') {
+                workspaceCations++;
+                const div = document.createElement('div');
+                div.innerHTML = generateCationSVG(stage.cation.symbol, stage.cation.charge, stage.cation.color);
+                div.onclick = () => { div.remove(); workspaceCations--; checkBalance(); };
+                document.getElementById('workspace-cations').appendChild(div);
+            } else {
+                workspaceAnions++;
+                const div = document.createElement('div');
+                div.innerHTML = generateAnionSVG(stage.anion.symbol, stage.anion.charge, stage.anion.color);
+                div.onclick = () => { div.remove(); workspaceAnions--; checkBalance(); };
+                document.getElementById('workspace-anions').appendChild(div);
+            }
+
+            checkBalance();
+        }
+
+        function clearWorkspace() {
+            workspaceCations = 0;
+            workspaceAnions = 0;
+            document.getElementById('workspace-cations').innerHTML = '';
+            document.getElementById('workspace-anions').innerHTML = '';
+            document.getElementById('success-msg').classList.add('hidden');
+            document.getElementById('next-btn').classList.add('hidden');
+            document.getElementById('formula-display').classList.add('hidden');
+        }
+
+        function checkBalance() {
+            if (workspaceCations === 0 && workspaceAnions === 0) return;
+
+            const stage = stages[currentStageIndex];
+            const totalCationCharge = workspaceCations * stage.cation.charge;
+            const totalAnionCharge = workspaceAnions * stage.anion.charge;
+
+            if (totalCationCharge === totalAnionCharge && totalCationCharge > 0) {
+                // Success!
+                document.getElementById('success-msg').classList.remove('hidden');
+                document.getElementById('success-msg').classList.add('flex');
+                document.getElementById('next-btn').classList.remove('hidden');
+                
+                // Format Formula
+                const catCount = workspaceCations > 1 ? `<sub>${workspaceCations}</sub>` : '';
+                const anCount = workspaceAnions > 1 ? `<sub>${workspaceAnions}</sub>` : '';
+                document.getElementById('chemical-formula').innerHTML = `${stage.cation.symbol}${catCount}${stage.anion.symbol}${anCount}`;
+                document.getElementById('formula-display').classList.remove('hidden');
+            }
+        }
+
+        document.getElementById('next-btn').onclick = () => {
+            currentStageIndex++;
+            loadStage(currentStageIndex);
+        };
+
+        // Initialize
+        loadStage(currentStageIndex);
+    </script>
+</body>
+</html>
